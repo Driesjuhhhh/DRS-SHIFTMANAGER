@@ -1,0 +1,7 @@
+version: "3"
+services:
+  drs-shiftmanager:
+    image: driesjuhhhh/drs-shiftmanager:latest
+    ports:
+      - 8085:8085
+    restart: unless-stopped
