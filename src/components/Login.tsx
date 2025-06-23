@@ -90,16 +90,6 @@ export default function Login() {
             </div>
           </form>
         </div>
-
-        <div className="bg-blue-50 dark:bg-blue-900/20 p-3 sm:p-4 rounded-lg border border-blue-200 dark:border-blue-800">
-          <h3 className="text-sm font-medium text-blue-900 dark:text-blue-300 mb-2">{t('demoCodes.title')}:</h3>
-          <div className="space-y-1 text-xs text-blue-700 dark:text-blue-400">
-            <p><strong>ADMIN001</strong> - {t('demoCodes.admin')}</p>
-            <p><strong>BOARD001</strong> - {t('demoCodes.board')}</p>
-            <p><strong>VOL001</strong> - {t('demoCodes.volunteer1')}</p>
-            <p><strong>VOL002</strong> - {t('demoCodes.volunteer2')}</p>
-          </div>
-        </div>
       </div>
     </div>
   )

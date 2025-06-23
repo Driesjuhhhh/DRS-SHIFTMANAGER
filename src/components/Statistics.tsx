@@ -1,35 +1,187 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { BarChart3, TrendingUp, Users, Award, Calendar, Clock } from 'lucide-react'
 import { useI18n } from '../contexts/I18nContext'
+import { ref, onValue } from 'firebase/database'
+import { db } from '../lib/firebaseConfig'
 
 export default function Statistics() {
   const { t } = useI18n()
+  const [users, setUsers] = useState<any[]>([])
+  const [shifts, setShifts] = useState<any[]>([])
 
-  const monthlyData = [
-    { month: 'Jan', volunteers: 18, hours: 142, points: 142 },
-    { month: 'Feb', volunteers: 20, hours: 156, points: 156 },
-    { month: 'Mar', volunteers: 22, hours: 178, points: 178 },
-    { month: 'Apr', volunteers: 19, hours: 164, points: 164 },
-    { month: 'May', volunteers: 24, hours: 192, points: 192 },
-    { month: 'Jun', volunteers: 26, hours: 208, points: 208 }
-  ]
+  useEffect(() => {
+    const usersRef = ref(db, 'Users')
+    const unsubUsers = onValue(usersRef, (snap) => {
+      const data = snap.val()
+      setUsers(data ? Object.values(data) : [])
+    })
+    const shiftsRef = ref(db, 'shifts')
+    const unsubShifts = onValue(shiftsRef, (snap) => {
+      const data = snap.val()
+      setShifts(data ? Object.values(data) : [])
+    })
+    return () => {
+      unsubUsers()
+      unsubShifts()
+    }
+  }, [])
 
-  const topVolunteers = [
-    { name: 'Sophie Meijer', points: 32, hours: 32, shiftsCompleted: 10 },
-    { name: 'Emma de Vries', points: 24, hours: 24, shiftsCompleted: 8 },
-    { name: 'Pieter Jansen', points: 18, hours: 18, shiftsCompleted: 6 },
-    { name: 'Lisa van Dam', points: 12, hours: 12, shiftsCompleted: 4 },
-    { name: 'Tom Bakker', points: 8, hours: 8, shiftsCompleted: 3 }
-  ]
+  // Dynamische berekeningen
+  const totalVolunteers = users.length
+  const totalShifts = shifts.length
+
+  // Totaal aantal uren (alle shiften bij elkaar opgeteld)
+  const totalHours = shifts.reduce((sum, shift) => {
+    if (!shift.startTime || !shift.endTime) return sum
+    const [sh, sm] = shift.startTime.split(':').map(Number)
+    const [eh, em] = shift.endTime.split(':').map(Number)
+    const diff = (eh * 60 + em) - (sh * 60 + sm)
+    return sum + Math.max(0, diff / 60)
+  }, 0)
+
+  // Gemiddelde punten per vrijwilliger (stel: user.points bestaat)
+  const averagePointsPerVolunteer = users.length
+    ? Math.round(users.reduce((sum, u) => sum + (u.points || 0), 0) / users.length)
+    : 0
+
+  // Actieve vrijwilligers deze maand (vrijwilligers met een shift deze maand)
+  const now = new Date()
+  const thisMonth = now.getMonth() + 1
+  const thisYear = now.getFullYear()
+  const activeVolunteerIds = new Set(
+    shifts
+      .filter(shift => {
+        const [year, month] = shift.date.split('-').map(Number)
+        return year === thisYear && month === thisMonth && Array.isArray(shift.assignedVolunteers)
+      })
+      .flatMap(shift => shift.assignedVolunteers)
+  )
+  const activeVolunteersThisMonth = activeVolunteerIds.size
+
+  // Completion rate: percentage shiften met minstens 1 presentVolunteers
+  const completedShifts = shifts.filter(s => Array.isArray(s.presentVolunteers) && s.presentVolunteers.length > 0)
+  const completionRate = totalShifts > 0 ? Math.round((completedShifts.length / totalShifts) * 100) : 0
+
+  // Top vrijwilligers op basis van punten
+  const topVolunteers = [...users]
+    .sort((a, b) => (b.points || 0) - (a.points || 0))
+    .slice(0, 5)
+    .map(u => ({
+      name: u.name,
+      points: u.points || 0,
+      shiftsCompleted: shifts.filter(s => Array.isArray(s.presentVolunteers) && s.presentVolunteers.includes(u.id)).length,
+      hours: shifts
+        .filter(s => Array.isArray(s.presentVolunteers) && s.presentVolunteers.includes(u.id))
+        .reduce((sum, s) => {
+          if (!s.startTime || !s.endTime) return sum
+          const [sh, sm] = s.startTime.split(':').map(Number)
+          const [eh, em] = s.endTime.split(':').map(Number)
+          const diff = (eh * 60 + em) - (sh * 60 + sm)
+          return sum + Math.max(0, diff / 60)
+        }, 0)
+    }))
+
+  // Monthly trends (optioneel: hier kun je zelf per maand aggregeren)
+  // Voorbeeld: aantal shiften, uren, punten per maand
+  const monthlyData = Array.from({ length: 12 }, (_, i) => {
+    const month = i + 1
+    const monthShifts = shifts.filter(s => {
+      const [year, m] = s.date.split('-').map(Number)
+      return year === thisYear && m === month
+    })
+    const volunteers = new Set(monthShifts.flatMap(s => s.assignedVolunteers || []))
+    const hours = monthShifts.reduce((sum, s) => {
+      if (!s.startTime || !s.endTime) return sum
+      const [sh, sm] = s.startTime.split(':').map(Number)
+      const [eh, em] = s.endTime.split(':').map(Number)
+      const diff = (eh * 60 + em) - (sh * 60 + sm)
+      return sum + Math.max(0, diff / 60)
+    }, 0)
+    const points = monthShifts.reduce((sum, s) => sum + (s.points || 0), 0)
+    return {
+      month: new Date(0, i).toLocaleString('default', { month: 'short' }),
+      volunteers: volunteers.size,
+      hours,
+      points
+    }
+  }).filter(data => data.hours > 0 || data.points > 0 || data.volunteers > 0)
 
   const overallStats = {
-    totalVolunteers: 24,
-    totalHours: 456,
-    totalShifts: 38,
-    averagePointsPerVolunteer: 19,
-    activeVolunteersThisMonth: 18,
-    completionRate: 92
+    totalVolunteers,
+    totalHours: Math.round(totalHours),
+    totalShifts,
+    averagePointsPerVolunteer,
+    activeVolunteersThisMonth,
+    completionRate
   }
+
+  // Helper om groei te berekenen
+  function getGrowth(current: number, previous: number) {
+    if (previous === 0) return current > 0 ? 100 : 0
+    return Math.round(((current - previous) / previous) * 100)
+  }
+
+  // Bereken aantallen voor deze en vorige maand
+  const prevMonth = thisMonth === 1 ? 12 : thisMonth - 1
+  const prevYear = thisMonth === 1 ? thisYear - 1 : thisYear
+
+  const volunteersThisMonth = new Set(
+    shifts
+      .filter(shift => {
+        const [year, month] = shift.date.split('-').map(Number)
+        return year === thisYear && month === thisMonth && Array.isArray(shift.assignedVolunteers)
+      })
+      .flatMap(shift => shift.assignedVolunteers)
+  ).size
+
+  const volunteersPrevMonth = new Set(
+    shifts
+      .filter(shift => {
+        const [year, month] = shift.date.split('-').map(Number)
+        return year === prevYear && month === prevMonth && Array.isArray(shift.assignedVolunteers)
+      })
+      .flatMap(shift => shift.assignedVolunteers)
+  ).size
+
+  const hoursThisMonth = shifts
+    .filter(shift => {
+      const [year, month] = shift.date.split('-').map(Number)
+      return year === thisYear && month === thisMonth
+    })
+    .reduce((sum, shift) => {
+      if (!shift.startTime || !shift.endTime) return sum
+      const [sh, sm] = shift.startTime.split(':').map(Number)
+      const [eh, em] = shift.endTime.split(':').map(Number)
+      const diff = (eh * 60 + em) - (sh * 60 + sm)
+      return sum + Math.max(0, diff / 60)
+    }, 0)
+
+  const hoursPrevMonth = shifts
+    .filter(shift => {
+      const [year, month] = shift.date.split('-').map(Number)
+      return year === prevYear && month === prevMonth
+    })
+    .reduce((sum, shift) => {
+      if (!shift.startTime || !shift.endTime) return sum
+      const [sh, sm] = shift.startTime.split(':').map(Number)
+      const [eh, em] = shift.endTime.split(':').map(Number)
+      const diff = (eh * 60 + em) - (sh * 60 + sm)
+      return sum + Math.max(0, diff / 60)
+    }, 0)
+
+  const shiftsThisMonth = shifts.filter(shift => {
+    const [year, month] = shift.date.split('-').map(Number)
+    return year === thisYear && month === thisMonth
+  }).length
+
+  const shiftsPrevMonth = shifts.filter(shift => {
+    const [year, month] = shift.date.split('-').map(Number)
+    return year === prevYear && month === prevMonth
+  }).length
+
+  const volunteerGrowth = getGrowth(volunteersThisMonth, volunteersPrevMonth)
+  const hoursGrowth = getGrowth(hoursThisMonth, hoursPrevMonth)
+  const shiftsGrowth = getGrowth(shiftsThisMonth, shiftsPrevMonth)
 
   return (
     <div className="px-2 sm:px-0">
@@ -59,7 +211,7 @@ export default function Statistics() {
                     </div>
                     <div className="ml-2 flex items-baseline text-sm font-semibold text-green-600 dark:text-green-400">
                       <TrendingUp className="h-3 w-3 mr-1" />
-                      +12%
+                      {volunteerGrowth >= 0 ? '+' : ''}{volunteerGrowth}%
                     </div>
                   </dd>
                 </dl>
@@ -85,7 +237,7 @@ export default function Statistics() {
                     </div>
                     <div className="ml-2 flex items-baseline text-sm font-semibold text-green-600 dark:text-green-400">
                       <TrendingUp className="h-3 w-3 mr-1" />
-                      +8%
+                      {hoursGrowth >= 0 ? '+' : ''}{hoursGrowth}%
                     </div>
                   </dd>
                 </dl>
@@ -111,7 +263,7 @@ export default function Statistics() {
                     </div>
                     <div className="ml-2 flex items-baseline text-sm font-semibold text-green-600 dark:text-green-400">
                       <TrendingUp className="h-3 w-3 mr-1" />
-                      +15%
+                      {shiftsGrowth >= 0 ? '+' : ''}{shiftsGrowth}%
                     </div>
                   </dd>
                 </dl>
@@ -216,10 +368,6 @@ export default function Statistics() {
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600 dark:text-gray-400">{t('statistics.avgPoints')}</span>
                 <span className="text-sm font-medium text-gray-900 dark:text-white">{overallStats.averagePointsPerVolunteer}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-600 dark:text-gray-400">{t('statistics.completionRate')}</span>
-                <span className="text-sm font-medium text-green-600 dark:text-green-400">{overallStats.completionRate}%</span>
               </div>
             </div>
           </div>

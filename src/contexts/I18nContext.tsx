@@ -49,6 +49,7 @@ const translations = {
       busy: 'Bezig (nu)',
       upcoming: 'Aankomend',
       otherDay: 'Afgelopen shift',
+      editShift: 'Shift bewerken',
     },
     statistics: {
       title: 'Statistieken',
@@ -168,6 +169,7 @@ const translations = {
     openCalendar: 'Bekijk kalender',
     calendarLabel: 'Kalender',
     pointsToEarn: 'Punten te verdienen',
+    statusOngoing: 'Bezig',
   },
   en: {
     appName: 'DRS - ShiftManager',
@@ -336,6 +338,7 @@ const translations = {
     openCalendar: 'Open calendar',
     calendarLabel: 'Calendar',
     pointsToEarn: 'Points to earn',
+    statusOngoing: 'Ongoing',
   }
 }
 

@@ -1,61 +1,17 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Plus, Search, Edit, Trash2, UserPlus, Shield, User as UserIcon, Crown, Award, Calendar, Clock, Mail, Filter } from 'lucide-react'
 import { format } from 'date-fns'
 import { nl } from 'date-fns/locale'
-import { User } from '../lib/supabase'
+import { ref, onValue, set, update, remove, push } from 'firebase/database'
+import { db } from '../lib/firebaseConfig'
+import { User } from '../contexts/AuthContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useI18n } from '../contexts/I18nContext'
 
 export default function UserVolunteerManagement() {
   const { t } = useI18n()
   // Combineer users en vrijwilligers in één lijst
-  const [users, setUsers] = useState<User[]>([
-    {
-      id: '1',
-      unique_code: 'ADMIN001',
-      name: 'Sarah Administrator',
-      email: 'admin@example.com',
-      role: 'admin',
-      points: 0,
-      last_login: '2024-12-18T10:30:00Z',
-      created_at: '2024-01-01T00:00:00Z',
-      is_active: true
-    },
-    {
-      id: '2',
-      unique_code: 'BOARD001',
-      name: 'John van der Berg',
-      email: 'john@example.com',
-      role: 'board',
-      points: 0,
-      last_login: '2024-12-18T09:15:00Z',
-      created_at: '2024-01-01T00:00:00Z',
-      is_active: true
-    },
-    {
-      id: '3',
-      unique_code: 'VOL001',
-      name: 'Emma de Vries',
-      email: 'emma@example.com',
-      role: 'volunteer',
-      points: 24,
-      last_login: '2024-12-17T14:20:00Z',
-      created_at: '2024-01-15T00:00:00Z',
-      is_active: true
-    },
-    {
-      id: '4',
-      unique_code: 'VOL002',
-      name: 'Pieter Jansen',
-      email: 'pieter@example.com',
-      role: 'volunteer',
-      points: 18,
-      last_login: '2024-12-16T16:45:00Z',
-      created_at: '2024-02-01T00:00:00Z',
-      is_active: true
-    }
-  ])
-
+  const [users, setUsers] = useState<User[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [filterRole, setFilterRole] = useState<string>('all')
   const [sortBy, setSortBy] = useState('points')
@@ -66,10 +22,25 @@ export default function UserVolunteerManagement() {
   const [newUser, setNewUser] = useState({
     name: '',
     email: '',
-    role: 'volunteer' as 'admin' | 'board' | 'volunteer'
+    role: 'volunteer' as 'admin' | 'board' | 'volunteer',
+    unique_code: '' // <-- voeg toe
   })
 
   const { user: currentUser } = useAuth()
+
+  // Firebase users ophalen
+  useEffect(() => {
+    const usersRef = ref(db, 'Users')
+    const unsubscribe = onValue(usersRef, (snapshot) => {
+      const data = snapshot.val()
+      if (data) {
+        setUsers(Object.values(data))
+      } else {
+        setUsers([])
+      }
+    })
+    return () => unsubscribe()
+  }, [])
 
   const generateUniqueCode = (role: string, existingUsers: User[]) => {
     const prefix = role.toUpperCase()
@@ -80,12 +51,17 @@ export default function UserVolunteerManagement() {
     return `${prefix}${nextNumber.toString().padStart(3, '0')}`
   }
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  // User aanmaken in Firebase
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault()
-    const uniqueCode = generateUniqueCode(newUser.role, users)
+    // Bestuursleden mogen alleen vrijwilligers aanmaken
+    if (currentUser?.role === 'board' && newUser.role !== 'volunteer') {
+      alert(t('onlyVolunteerByBoard'))
+      return
+    }
     const user: User = {
       id: Date.now().toString(),
-      unique_code: uniqueCode,
+      unique_code: newUser.unique_code,
       name: newUser.name,
       email: newUser.email,
       role: newUser.role,
@@ -94,34 +70,30 @@ export default function UserVolunteerManagement() {
       created_at: new Date().toISOString(),
       is_active: true
     }
-    setUsers([...users, user])
-    setNewUser({ name: '', email: '', role: 'volunteer' })
+    await set(ref(db, `Users/${user.unique_code}`), user)
+    setNewUser({ name: '', email: '', role: 'volunteer', unique_code: '' })
     setShowCreateForm(false)
   }
 
-  const handleUpdateUser = (e: React.FormEvent) => {
+  // User updaten in Firebase
+  const handleUpdateUser = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingUser) return
-    setUsers(users.map(user => 
-      user.id === editingUser.id 
-        ? { ...editingUser }
-        : user
-    ))
+    await update(ref(db, `Users/${editingUser.unique_code}`), editingUser)
     setEditingUser(null)
   }
 
-  const handleToggleActive = (userId: string) => {
-    setUsers(users.map(user => 
-      user.id === userId 
-        ? { ...user, is_active: !user.is_active }
-        : user
-    ))
+  // User activeren/deactiveren in Firebase
+  const handleToggleActive = async (unique_code: string) => {
+    const user = users.find(u => u.unique_code === unique_code)
+    if (user) {
+      await update(ref(db, `Users/${unique_code}`), { is_active: !user.is_active })
+    }
   }
 
-  const handleDeleteUser = (userId: string) => {
-    if (window.confirm(t('Weet je zeker dat je deze gebruiker wilt verwijderen?'))) {
-      setUsers(users.filter(user => user.id !== userId))
-    }
+  // User verwijderen in Firebase
+  const handleDeleteUser = async (unique_code: string) => {
+    await remove(ref(db, `Users/${unique_code}`))
   }
 
   // Filter en sorteer
@@ -391,8 +363,12 @@ export default function UserVolunteerManagement() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <div className="flex items-center space-x-2">
-                      {/* Alleen tonen als NIET (hij is admin én jij bent board) */}
-                      {!(currentUser?.role === 'board' && user.role === 'admin') && (
+                      {/* Alleen tonen als: 
+                          - je bent admin EN de user is volunteer of board
+                          - of je bent board EN de user is volunteer
+                      */}
+                      {(currentUser?.role === 'admin' && (user.role === 'admin' ? user.unique_code === currentUser.unique_code : true)) ||
+                       (currentUser?.role === 'board' && user.role === 'volunteer') ? (
                         <>
                           <button
                             onClick={() => setEditingUser(user)}
@@ -401,19 +377,19 @@ export default function UserVolunteerManagement() {
                             <Edit className="h-4 w-4" />
                           </button>
                           <button
-                            onClick={() => handleToggleActive(user.id)}
+                            onClick={() => handleToggleActive(user.unique_code)}
                             className={`${user.is_active ? 'text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300' : 'text-green-600 dark:text-green-400 hover:text-green-900 dark:hover:text-green-300'} transition-colors duration-200`}
                           >
                             {user.is_active ? '⏸' : '▶'}
                           </button>
                           <button
-                            onClick={() => setShowDeleteModal({ id: user.id, name: user.name })}
+                            onClick={() => setShowDeleteModal({ id: user.unique_code, name: user.name })}
                             className="text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300 transition-colors duration-200"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </>
-                      )}
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -457,16 +433,27 @@ export default function UserVolunteerManagement() {
                   value={newUser.role}
                   onChange={(e) => setNewUser({ ...newUser, role: e.target.value as 'admin' | 'board' | 'volunteer' })}
                   className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  disabled={currentUser?.role === 'board'} // bestuursleden kunnen niet kiezen
                 >
+                  {currentUser?.role === 'admin' && (
+                    <>
+                      <option value="admin">{t('admin')}</option>
+                      <option value="board">{t('board')}</option>
+                    </>
+                  )}
                   <option value="volunteer">{t('volunteer')}</option>
-                  <option value="board">{t('board')}</option>
-                  <option value="admin">{t('admin')}</option>
                 </select>
               </div>
-              <div className="bg-blue-50 p-3 rounded-lg">
-                <p className="text-sm text-blue-700">
-                  <strong>{t('uniqueCodeLabel')}</strong> {generateUniqueCode(newUser.role, users)}
-                </p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('uniqueCodeLabel')}</label>
+                <input
+                  type="text"
+                  required
+                  value={newUser.unique_code}
+                  onChange={(e) => setNewUser({ ...newUser, unique_code: e.target.value.toUpperCase() })}
+                  className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                  placeholder="0000"
+                />
               </div>
               <div className="flex justify-end space-x-3 pt-4">
                 <button
@@ -574,7 +561,7 @@ export default function UserVolunteerManagement() {
               </button>
               <button
                 onClick={() => {
-                  setUsers(users.filter(user => user.id !== showDeleteModal.id))
+                  handleDeleteUser(showDeleteModal.id)
                   setShowDeleteModal(null)
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition"

@@ -1,15 +1,10 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useI18n } from '../contexts/I18nContext'
 import { useAuth } from '../contexts/AuthContext'
-import { useNavigate } from 'react-router-dom'
+import { ref, onValue } from 'firebase/database'
+import { db } from '../lib/firebaseConfig'
 
-// Demo gebruikerslijst (id => naam)
-const users = [
-  { id: '1', name: 'Sarah Administrator' },
-  { id: '2', name: 'John van der Berg' },
-  { id: '3', name: 'Emma de Vries' },
-  { id: '4', name: 'Pieter Jansen' }
-]
+
 
 type Shift = {
   id: string
@@ -21,89 +16,6 @@ type Shift = {
   role?: string // 'admin' | 'board' | 'volunteer'
   description?: string
 }
-
-// Demo data, vervang door je eigen data of haal uit context/api
-const today = new Date();
-const pad = (n: number) => n.toString().padStart(2, '0');
-const formatDate = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-// Demo shifts voor meerdere maanden
-const demoShifts: Shift[] = [
-  // huidige maand
-  {
-    id: '1',
-    title: 'Evenement Setup',
-    date: formatDate(today),
-    startTime: '09:00',
-    endTime: '17:00',
-    assignedVolunteers: ['3', '1', '2'],
-    role: 'admin',
-    description: 'Opbouw van het evenement in de grote zaal'
-  },
-  {
-    id: '4',
-    title: 'Informatie Balie',
-    date: formatDate(today),
-    startTime: '17:00',
-    endTime: '21:00',
-    assignedVolunteers: ['2', '1', '3'],
-    role: 'volunteer',
-    description: 'Informatiepunt bemannen voor bezoekers'
-  },
-  {
-    id: '2',
-    title: 'Catering Hulp',
-    date: formatDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)),
-    startTime: '12:00',
-    endTime: '18:00',
-    assignedVolunteers: ['3'],
-    role: 'board',
-    description: 'Ondersteuning bij de catering tijdens het evenement'
-  },
-  {
-    id: '3',
-    title: 'Vrijwilligersbalie',
-    date: formatDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)),
-    startTime: '10:00',
-    endTime: '14:00',
-    assignedVolunteers: ['1', '3'],
-    role: 'volunteer',
-    description: 'Balie bemannen voor vrijwilligers'
-  },
-  // volgende maand
-  {
-    id: '5',
-    title: 'Zomerfeest',
-    date: formatDate(new Date(today.getFullYear(), today.getMonth() + 1, 5)),
-    startTime: '14:00',
-    endTime: '22:00',
-    assignedVolunteers: ['2', '4', '3'],
-    role: 'volunteer',
-    description: 'Zomerfeest organiseren'
-  },
-  {
-    id: '6',
-    title: 'Bestuursvergadering',
-    date: formatDate(new Date(today.getFullYear(), today.getMonth() + 1, 12)),
-    startTime: '19:00',
-    endTime: '21:00',
-    assignedVolunteers: ['1', '2'],
-    role: 'board',
-    description: 'Maandelijkse bestuursvergadering'
-  },
-  // vorige maand
-  {
-    id: '7',
-    title: 'Opruimen',
-    date: formatDate(new Date(today.getFullYear(), today.getMonth() - 1, 28)),
-    startTime: '10:00',
-    endTime: '13:00',
-    assignedVolunteers: ['3', '1', '2'],
-    role: 'volunteer',
-    description: 'Zaal opruimen na evenement'
-  }
-]
 
 // Helper om alle dagen van een maand te krijgen
 function getDaysInMonth(year: number, month: number) {
@@ -119,25 +31,24 @@ function getDaysInMonth(year: number, month: number) {
 // Helper om te bepalen of een shift nu bezig is
 function isShiftOngoing(shift: Shift) {
   const now = new Date()
-  const shiftDate = new Date(shift.date)
+  const [year, month, day] = shift.date.split('-').map(Number)
   const [startHour, startMin] = shift.startTime.split(':').map(Number)
   const [endHour, endMin] = shift.endTime.split(':').map(Number)
-  const start = new Date(shiftDate.getFullYear(), shiftDate.getMonth(), shiftDate.getDate(), startHour, startMin)
-  const end = new Date(shiftDate.getFullYear(), shiftDate.getMonth(), shiftDate.getDate(), endHour, endMin)
+  const start = new Date(year, month - 1, day, startHour, startMin)
+  const end = new Date(year, month - 1, day, endHour, endMin)
   return now >= start && now <= end
 }
 
 // Helper om te bepalen of een shift vandaag nog moet starten
 function isShiftUpcomingToday(shift: Shift) {
   const now = new Date()
-  const shiftDate = new Date(shift.date)
+  const [year, month, day] = shift.date.split('-').map(Number)
   const [startHour, startMin] = shift.startTime.split(':').map(Number)
-  const start = new Date(shiftDate.getFullYear(), shiftDate.getMonth(), shiftDate.getDate(), startHour, startMin)
-  // Vandaag, maar starttijd is later dan nu
+  const start = new Date(year, month - 1, day, startHour, startMin)
   return (
-    shiftDate.getFullYear() === now.getFullYear() &&
-    shiftDate.getMonth() === now.getMonth() &&
-    shiftDate.getDate() === now.getDate() &&
+    year === now.getFullYear() &&
+    month - 1 === now.getMonth() &&
+    day === now.getDate() &&
     start > now
   )
 }
@@ -145,18 +56,18 @@ function isShiftUpcomingToday(shift: Shift) {
 // Helper om te bepalen of een shift in de toekomst (vanaf nu) is
 function isShiftUpcomingFuture(shift: Shift) {
   const now = new Date()
-  const shiftDate = new Date(shift.date)
+  const [year, month, day] = shift.date.split('-').map(Number)
   const [startHour, startMin] = shift.startTime.split(':').map(Number)
-  const start = new Date(shiftDate.getFullYear(), shiftDate.getMonth(), shiftDate.getDate(), startHour, startMin)
+  const start = new Date(year, month - 1, day, startHour, startMin)
   return start > now
 }
 
 // Helper om te bepalen of een shift afgelopen is
 function isShiftPast(shift: Shift) {
   const now = new Date()
-  const shiftDate = new Date(shift.date)
+  const [year, month, day] = shift.date.split('-').map(Number)
   const [endHour, endMin] = shift.endTime.split(':').map(Number)
-  const end = new Date(shiftDate.getFullYear(), shiftDate.getMonth(), shiftDate.getDate(), endHour, endMin)
+  const end = new Date(year, month - 1, day, endHour, endMin)
   return end < now
 }
 
@@ -192,32 +103,57 @@ function getShiftColor(shift: Shift, user: any) {
   return 'bg-gray-300 text-gray-700 dark:bg-gray-700 dark:text-gray-200'
 }
 
-// Helper om id naar naam te vertalen
-function getUserName(id: string) {
-  const user = users.find(u => u.id === id)
-  return user ? user.name : id
+// Helper om een Date object om te zetten naar 'YYYY-MM-DD'
+function formatDate(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 export default function ShiftsCalendarPage() {
   const { t } = useI18n()
   const { user } = useAuth()
-  const navigate = useNavigate() // <-- toevoegen
+  const [shifts, setShifts] = useState<Shift[]>([])
+  const [users, setUsers] = useState<any[]>([])
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null)
 
+  useEffect(() => {
+    const shiftsRef = ref(db, 'shifts')
+    const unsubShifts = onValue(shiftsRef, (snap) => {
+      const data = snap.val()
+      setShifts(data ? Object.values(data) : [])
+    })
+    const usersRef = ref(db, 'Users')
+    const unsubUsers = onValue(usersRef, (snap) => {
+      const data = snap.val()
+      setUsers(data ? Object.values(data) : [])
+    })
+    return () => {
+      unsubShifts()
+      unsubUsers()
+    }
+  }, [])
+
   // Maandnavigatie
-  const [currentMonth, setCurrentMonth] = useState(today.getMonth())
-  const [currentYear, setCurrentYear] = useState(today.getFullYear())
+  const [currentMonth, setCurrentMonth] = useState(new Date().getMonth())
+  const [currentYear, setCurrentYear] = useState(new Date().getFullYear())
 
   // Dagen van geselecteerde maand
   const days = getDaysInMonth(currentYear, currentMonth)
 
-  // Groepeer shifts per dag voor geselecteerde maand
+  // Voeg deze regel toe:
+  const today = new Date()
+
+  // Groepeer shifts per dag voor geselecteerde maand (gebruik nu Firebase-data)
   const shiftsByDate: { [date: string]: Shift[] } = {}
-  for (const shift of demoShifts) {
-    const shiftDate = new Date(shift.date)
+  for (const shift of shifts) {
+    // Gebruik split om jaar, maand, dag te pakken
+    const [year, month, day] = shift.date.split('-').map(Number)
+    const shiftDate = new Date(year, month - 1, day)
     if (
-      shiftDate.getFullYear() === currentYear &&
-      shiftDate.getMonth() === currentMonth
+      year === currentYear &&
+      month - 1 === currentMonth // let op: maand is 0-based in JS Date
     ) {
       if (!shiftsByDate[shift.date]) shiftsByDate[shift.date] = []
       shiftsByDate[shift.date].push(shift)
@@ -268,6 +204,12 @@ export default function ShiftsCalendarPage() {
     } else {
       setCurrentMonth(currentMonth + 1)
     }
+  }
+
+  // Pas getUserName aan zodat hij users uit state gebruikt
+  function getUserName(id: string) {
+    const u = users.find(u => u.id === id || u.unique_code === id)
+    return u ? u.name : id
   }
 
   return (

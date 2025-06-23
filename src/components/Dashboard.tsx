@@ -1,37 +1,54 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Calendar, Clock, Award, TrendingUp, Users, Plus } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { Link } from 'react-router-dom'
 import { useI18n } from '../contexts/I18nContext'
+import { ref, onValue } from 'firebase/database'
+import { db } from '../lib/firebaseConfig'
 
 export default function Dashboard() {
   const { user } = useAuth()
   const { t } = useI18n()
 
-  const mockData = {
-    upcomingShifts: [
-      {
-        id: '1',
-        title: 'Evenement Setup',
-        date: '2024-12-20',
-        startTime: '09:00',
-        endTime: '17:00'
-      },
-      {
-        id: '2', 
-        title: 'Catering Hulp',
-        date: '2024-12-22',
-        startTime: '12:00',
-        endTime: '18:00'
-      }
-    ],
-    stats: {
-      totalVolunteers: 24,
-      activeShifts: 8,
-      totalHours: 156,
-      averagePoints: 18.5
+  const [users, setUsers] = useState<any[]>([])
+  const [shifts, setShifts] = useState<any[]>([])
+
+  useEffect(() => {
+    const usersRef = ref(db, 'users')
+    const unsubUsers = onValue(usersRef, (snap) => {
+      const data = snap.val()
+      setUsers(data ? Object.values(data) : [])
+    })
+    const shiftsRef = ref(db, 'shifts')
+    const unsubShifts = onValue(shiftsRef, (snap) => {
+      const data = snap.val()
+      setShifts(data ? Object.values(data) : [])
+    })
+    return () => {
+      unsubUsers()
+      unsubShifts()
     }
-  }
+  }, [])
+
+  // Statistieken
+  const totalVolunteers = users.filter(u => u.role === 'volunteer').length
+  const activeShifts = shifts.filter(s => {
+    const now = new Date()
+    const shiftDate = new Date(s.date)
+    const [startHour, startMin] = s.startTime.split(':').map(Number)
+    const [endHour, endMin] = s.endTime.split(':').map(Number)
+    const start = new Date(shiftDate.getFullYear(), shiftDate.getMonth(), shiftDate.getDate(), startHour, startMin)
+    const end = new Date(shiftDate.getFullYear(), shiftDate.getMonth(), shiftDate.getDate(), endHour, endMin)
+    return now >= start && now <= end
+  }).length
+  const totalHours = shifts.reduce((sum, s) => sum + (parseInt(s.endTime) - parseInt(s.startTime)), 0)
+  const averagePoints = users.length > 0 ? Math.round(users.reduce((sum, u) => sum + (u.points || 0), 0) / users.length * 10) / 10 : 0
+
+  // Aankomende shiften (volgende 5)
+  const upcomingShifts = shifts
+    .filter(s => new Date(s.date) >= new Date())
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    .slice(0, 5)
 
   if (user?.role === 'board' || user?.role === 'admin') {
     return (
@@ -43,13 +60,6 @@ export default function Dashboard() {
               {t('welcomeBack')}, {user.name}
             </p>
           </div>
-          <Link
-            to="/shifts"
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 transition-colors duration-200"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            {t('createShift')}
-          </Link>
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 mb-8">
@@ -65,7 +75,7 @@ export default function Dashboard() {
                       {t('totalVolunteers')}
                     </dt>
                     <dd className="text-lg font-medium text-gray-900 dark:text-white">
-                      {mockData.stats.totalVolunteers}
+                      {totalVolunteers}
                     </dd>
                   </dl>
                 </div>
@@ -85,7 +95,7 @@ export default function Dashboard() {
                       {t('activeShifts')}
                     </dt>
                     <dd className="text-lg font-medium text-gray-900 dark:text-white">
-                      {mockData.stats.activeShifts}
+                      {activeShifts}
                     </dd>
                   </dl>
                 </div>
@@ -105,7 +115,7 @@ export default function Dashboard() {
                       {t('totalHours')}
                     </dt>
                     <dd className="text-lg font-medium text-gray-900 dark:text-white">
-                      {mockData.stats.totalHours}
+                      {totalHours}
                     </dd>
                   </dl>
                 </div>
@@ -125,7 +135,7 @@ export default function Dashboard() {
                       {t('averagePoints')}
                     </dt>
                     <dd className="text-lg font-medium text-gray-900 dark:text-white">
-                      {mockData.stats.averagePoints}
+                      {averagePoints}
                     </dd>
                   </dl>
                 </div>
@@ -140,17 +150,13 @@ export default function Dashboard() {
               {t('upcomingShifts')}
             </h3>
             <div className="space-y-3">
-              {mockData.upcomingShifts.map((shift) => (
+              {upcomingShifts.map((shift) => (
                 <div key={shift.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3 sm:p-4 bg-gray-50 dark:bg-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors duration-200">
                   <div>
                     <h4 className="font-medium text-gray-900 dark:text-white">{shift.title}</h4>
                     <p className="text-sm text-gray-600 dark:text-gray-400">
                       {shift.date} • {shift.startTime} - {shift.endTime}
                     </p>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Calendar className="h-4 w-4 text-gray-400 dark:text-gray-500" />
-                    <Clock className="h-4 w-4 text-gray-400 dark:text-gray-500" />
                   </div>
                 </div>
               ))}
@@ -161,7 +167,11 @@ export default function Dashboard() {
     )
   }
 
-  // Volunteer dashboard
+  // Vrijwilliger dashboard
+  const myShifts = shifts.filter(s => s.assignedVolunteers?.includes(user?.id))
+  const myUpcomingShifts = myShifts.filter(s => new Date(s.date) >= new Date()).slice(0, 5)
+  const myPoints = user?.points || 0
+
   return (
     <div className="px-4 sm:px-0">
       <div className="mb-8">
@@ -184,7 +194,7 @@ export default function Dashboard() {
                     {t('myPoints')}
                   </dt>
                   <dd className="text-lg font-medium text-gray-900 dark:text-white">
-                    {user?.points}
+                    {myPoints}
                   </dd>
                 </dl>
               </div>
@@ -204,7 +214,7 @@ export default function Dashboard() {
                     {t('upcomingShifts')}
                   </dt>
                   <dd className="text-lg font-medium text-gray-900 dark:text-white">
-                    {mockData.upcomingShifts.length}
+                    {myUpcomingShifts.length}
                   </dd>
                 </dl>
               </div>
@@ -239,7 +249,7 @@ export default function Dashboard() {
             {t('myShifts')}
           </h3>
           <div className="space-y-3">
-            {mockData.upcomingShifts.map((shift) => (
+            {myUpcomingShifts.map((shift) => (
               <div key={shift.id} className="flex items-center justify-between p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-800 transition-colors duration-200">
                 <div>
                   <h4 className="font-medium text-gray-900 dark:text-white">{shift.title}</h4>

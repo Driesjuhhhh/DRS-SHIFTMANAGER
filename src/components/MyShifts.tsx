@@ -1,84 +1,63 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Calendar, Clock, Award, CheckCircle, AlertCircle } from 'lucide-react'
 import { format } from 'date-fns'
 import { nl } from 'date-fns/locale'
 import { useI18n } from '../contexts/I18nContext'
-import { useNavigate } from 'react-router-dom' // <-- toevoegen
-
-interface Shift {
-  id: string
-  title: string
-  description: string
-  date: string
-  startTime: string
-  endTime: string
-  status: 'upcoming' | 'completed' | 'missed'
-  pointsEarned?: number
-}
+import { useAuth } from '../contexts/AuthContext'
+import { ref, onValue, update } from 'firebase/database'
+import { db } from '../lib/firebaseConfig'
+import { useNavigate } from 'react-router-dom'
 
 export default function MyShifts() {
   const { t } = useI18n()
-  const navigate = useNavigate() // <-- toevoegen
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [shifts, setShifts] = useState<any[]>([])
 
-  const shifts: Shift[] = [
-    {
-      id: '1',
-      title: 'Evenement Setup',
-      description: 'Opbouw van het evenement in de grote zaal',
-      date: '2024-12-20',
-      startTime: '09:00',
-      endTime: '17:00',
-      status: 'upcoming'
-    },
-    {
-      id: '2',
-      title: 'Catering Hulp',
-      description: 'Ondersteuning bij de catering tijdens het evenement',
-      date: '2024-12-22',
-      startTime: '12:00',
-      endTime: '18:00',
-      status: 'upcoming'
-    },
-    {
-      id: '3',
-      title: 'Schoonmaak Team',
-      description: 'Naschoonmaak na het evenement',
-      date: '2024-12-08',
-      startTime: '18:00',
-      endTime: '22:00',
-      status: 'completed',
-      pointsEarned: 4
-    },
-    {
-      id: '4',
-      title: 'Ontvangst Vrijwilligers',
-      description: 'Welkom heten van nieuwe vrijwilligers',
-      date: '2024-12-01',
-      startTime: '14:00',
-      endTime: '18:00',
-      status: 'completed',
-      pointsEarned: 4
-    },
-    {
-      id: '5',
-      title: 'Marketing Ondersteuning',
-      description: 'Helpen met marketing materialen',
-      date: '2024-11-25',
-      startTime: '10:00',
-      endTime: '16:00',
-      status: 'completed',
-      pointsEarned: 6
+  useEffect(() => {
+    const shiftsRef = ref(db, 'shifts')
+    const unsub = onValue(shiftsRef, (snap) => {
+      const data = snap.val()
+      setShifts(data ? Object.values(data) : [])
+    })
+    return () => unsub()
+  }, [])
+
+  // Filter eigen shiften
+  const myShifts = shifts.filter(s => s.assignedVolunteers?.includes(user?.id))
+  // Bepaal status (upcoming/completed)
+  const now = new Date()
+  const withStatus = myShifts.map(shift => {
+    const start = new Date(`${shift.date}T${shift.startTime}`)
+    const end = new Date(`${shift.date}T${shift.endTime}`)
+    let status: string
+    if (now < start) {
+      status = 'upcoming'
+    } else if (now >= start && now <= end) {
+      status = 'ongoing'
+    } else {
+      status = 'completed'
     }
-  ]
-
-  const upcomingShifts = shifts.filter(shift => shift.status === 'upcoming')
-  const completedShifts = shifts.filter(shift => shift.status === 'completed')
+    // Bereken punten/hours met minuten
+    const [startHour, startMin] = shift.startTime.split(':').map(Number)
+    const [endHour, endMin] = shift.endTime.split(':').map(Number)
+    const diff = (endHour * 60 + endMin) - (startHour * 60 + startMin)
+    const pointsEarned = Math.round((diff / 60) * 10) / 10
+    return {
+      ...shift,
+      status,
+      pointsEarned,
+    }
+  })
+  const upcomingShifts = withStatus.filter(s => s.status === 'upcoming' || s.status === 'ongoing')
+  const completedShifts = withStatus.filter(s => s.status === 'completed')
   const totalPointsEarned = completedShifts.reduce((sum, shift) => sum + (shift.pointsEarned || 0), 0)
 
   const calculateHours = (startTime: string, endTime: string) => {
-    const start = parseInt(startTime.split(':')[0])
-    const end = parseInt(endTime.split(':')[0])
-    return end - start
+    const [startHour, startMin] = startTime.split(':').map(Number)
+    const [endHour, endMin] = endTime.split(':').map(Number)
+    const diff = (endHour * 60 + endMin) - (startHour * 60 + startMin)
+    return Math.round((diff / 60) * 10) / 10
   }
 
   const getStatusIcon = (status: string) => {
@@ -98,6 +77,8 @@ export default function MyShifts() {
         return t('statusCompleted')
       case 'upcoming':
         return t('statusUpcoming')
+      case 'ongoing':
+        return t('statusOngoing')
       default:
         return t('statusMissed')
     }
@@ -109,9 +90,26 @@ export default function MyShifts() {
         return 'bg-green-100 text-green-800'
       case 'upcoming':
         return 'bg-blue-100 text-blue-800'
+      case 'ongoing':
+        return 'bg-red-100 text-red-800' // Rood voor bezig
       default:
         return 'bg-gray-100 text-gray-800'
     }
+  }
+
+  // Helper om aanwezigheid te registreren
+  const markPresent = async (shiftId: string) => {
+    if (!user?.id) return
+    const shiftRef = ref(db, `shifts/${shiftId}/presentVolunteers`)
+    // Haal huidige lijst op
+    onValue(shiftRef, (snap) => {
+      const current = snap.val() || []
+      if (!current.includes(user.id)) {
+        update(ref(db, `shifts/${shiftId}`), {
+          presentVolunteers: [...current, user.id]
+        })
+      }
+    }, { onlyOnce: true })
   }
 
   return (
@@ -197,7 +195,7 @@ export default function MyShifts() {
       </div>
 
       {/* Upcoming Shifts */}
-      {upcomingShifts.length > 0 && (
+      { (
         <div className="mb-8">
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">{t('upcomingShifts')}</h2>
           <div className="space-y-4">

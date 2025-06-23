@@ -1,5 +1,7 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Plus, Calendar, Clock, Users, Edit, Trash2, UserPlus } from 'lucide-react'
+import { ref, onValue, set, update, remove } from 'firebase/database'
+import { db } from '../lib/firebaseConfig'
 import { useI18n } from '../contexts/I18nContext'
 
 interface Shift {
@@ -21,38 +23,12 @@ interface Volunteer {
 export default function ShiftManagement() {
   const { t } = useI18n()
 
-  const [shifts, setShifts] = useState<Shift[]>([
-    {
-      id: '1',
-      title: 'Evenement Setup',
-      description: 'Opbouw van het evenement in de grote zaal',
-      date: '2024-12-20',
-      startTime: '09:00',
-      endTime: '17:00',
-      assignedVolunteers: ['2', '3']
-    },
-    {
-      id: '2',
-      title: 'Catering Hulp',
-      description: 'Ondersteuning bij de catering tijdens het evenement',
-      date: '2024-12-22',
-      startTime: '12:00',
-      endTime: '18:00',
-      assignedVolunteers: ['2']
-    }
-  ])
-
+  const [shifts, setShifts] = useState<Shift[]>([])
+  const [volunteers, setVolunteers] = useState<Volunteer[]>([]) // <-- haal uit db
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [showAssignModal, setShowAssignModal] = useState<string | null>(null)
   const [editingShift, setEditingShift] = useState<Shift | null>(null)
   const [showDeleteModal, setShowDeleteModal] = useState<{ id: string, title: string } | null>(null)
-  
-  const volunteers: Volunteer[] = [
-    { id: '2', name: 'Emma de Vries', points: 24 },
-    { id: '3', name: 'Pieter Jansen', points: 18 },
-    { id: '4', name: 'Lisa van Dam', points: 12 },
-    { id: '5', name: 'Tom Bakker', points: 8 }
-  ]
 
   const [newShift, setNewShift] = useState({
     title: '',
@@ -62,14 +38,44 @@ export default function ShiftManagement() {
     endTime: ''
   })
 
-  const handleCreateShift = (e: React.FormEvent) => {
+  // Shifts ophalen uit Firebase
+  useEffect(() => {
+    const shiftsRef = ref(db, 'shifts')
+    const unsubscribe = onValue(shiftsRef, (snapshot) => {
+      const data = snapshot.val()
+      if (data) {
+        setShifts(Object.values(data))
+      } else {
+        setShifts([])
+      }
+    })
+    return () => unsubscribe()
+  }, [])
+
+  // Users ophalen uit Firebase
+  useEffect(() => {
+    const usersRef = ref(db, 'Users')
+    const unsubscribe = onValue(usersRef, (snapshot) => {
+      const data = snapshot.val()
+      if (data) {
+        // Zet om naar array
+        setVolunteers(Object.values(data))
+      } else {
+        setVolunteers([])
+      }
+    })
+    return () => unsubscribe()
+  }, [])
+
+  // Shift aanmaken in Firebase
+  const handleCreateShift = async (e: React.FormEvent) => {
     e.preventDefault()
     const shift: Shift = {
       id: Date.now().toString(),
       ...newShift,
       assignedVolunteers: []
     }
-    setShifts([...shifts, shift])
+    await set(ref(db, `shifts/${shift.id}`), shift)
     setNewShift({ title: '', description: '', date: '', startTime: '', endTime: '' })
     setShowCreateForm(false)
   }
@@ -77,9 +83,15 @@ export default function ShiftManagement() {
   const handleAssignVolunteer = (shiftId: string, volunteerId: string) => {
     setShifts(shifts.map(shift => 
       shift.id === shiftId 
-        ? { ...shift, assignedVolunteers: [...shift.assignedVolunteers, volunteerId] }
+        ? { ...shift, assignedVolunteers: [...(shift.assignedVolunteers || []), volunteerId] }
         : shift
     ))
+    // Update ook direct in Firebase:
+    const shift = shifts.find(s => s.id === shiftId)
+    const current = shift?.assignedVolunteers || []
+    update(ref(db, `shifts/${shiftId}`), {
+      assignedVolunteers: [...current, volunteerId]
+    })
   }
 
   const handleRemoveVolunteer = (shiftId: string, volunteerId: string) => {
@@ -90,23 +102,24 @@ export default function ShiftManagement() {
     ))
   }
 
-  const handleDeleteShift = (shiftId: string, title: string) => {
-    setShowDeleteModal({ id: shiftId, title })
+  // Shift verwijderen in Firebase
+  const handleDeleteShift = async (shiftId: string) => {
+    await remove(ref(db, `shifts/${shiftId}`))
   }
 
-  const confirmDeleteShift = () => {
+  const confirmDeleteShift = async () => {
     if (showDeleteModal) {
+      await remove(ref(db, `shifts/${showDeleteModal.id}`))
       setShifts(shifts.filter(shift => shift.id !== showDeleteModal.id))
       setShowDeleteModal(null)
     }
   }
 
-  const handleUpdateShift = (e: React.FormEvent) => {
+  // Shift updaten in Firebase
+  const handleUpdateShift = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingShift) return
-    setShifts(shifts.map(shift =>
-      shift.id === editingShift.id ? { ...editingShift } : shift
-    ))
+    await update(ref(db, `shifts/${editingShift.id}`), editingShift)
     setEditingShift(null)
   }
 
@@ -231,7 +244,7 @@ export default function ShiftManagement() {
                   </button>
                   <button
                     className="p-2 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors duration-200"
-                    onClick={() => handleDeleteShift(shift.id, shift.title)}
+                    onClick={() => setShowDeleteModal({ id: shift.id, title: shift.title })}
                     title={t('Verwijderen')}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -251,18 +264,18 @@ export default function ShiftManagement() {
                 </div>
                 <div className="flex items-center text-sm text-gray-600 dark:text-gray-400">
                   <Users className="h-4 w-4 mr-2" />
-                  {shift.assignedVolunteers.length} {t('shiftManagement.volunteers')} • {calculateHours(shift.startTime, shift.endTime)} {t('shiftManagement.hours')}
+                  {(shift.assignedVolunteers?.length || 0)} {t('shiftManagement.volunteers')} • {calculateHours(shift.startTime, shift.endTime)} {t('shiftManagement.hours')}
                 </div>
               </div>
               
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('shiftManagement.assignedVolunteers')}:</span>
-                  {shift.assignedVolunteers.length === 0 ? (
+                  {(shift.assignedVolunteers?.length || 0) === 0 ? (
                     <span className="text-sm text-gray-500 dark:text-gray-400">{t('shiftManagement.noVolunteers')}</span>
                   ) : (
                     <div className="flex items-center space-x-2">
-                      {shift.assignedVolunteers.map((volunteerId) => {
+                      {(shift.assignedVolunteers || []).map((volunteerId) => {
                         const volunteer = volunteers.find(v => v.id === volunteerId)
                         return volunteer ? (
                           <div key={volunteerId} className="flex items-center bg-blue-100 dark:bg-blue-900/20 px-2 py-1 rounded text-sm text-blue-800 dark:text-blue-200">
@@ -301,7 +314,11 @@ export default function ShiftManagement() {
             <div className="p-6">
               <div className="space-y-3">
                 {volunteers
-                  .filter(v => !shifts.find(s => s.id === showAssignModal)?.assignedVolunteers.includes(v.id))
+                  .filter(v => {
+                    const shift = shifts.find(s => s.id === showAssignModal)
+                    const assigned = shift?.assignedVolunteers || []
+                    return !assigned.includes(v.id)
+                  })
                   .map((volunteer) => (
                   <div
                     key={volunteer.id}

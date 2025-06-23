@@ -1,5 +1,18 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { supabase, User } from '../lib/supabase'
+import { db } from '../lib/firebaseConfig'
+import { ref, get, update } from 'firebase/database'
+
+export interface User {
+  id: string
+  unique_code: string
+  name: string
+  email: string
+  role: string
+  points: number
+  last_login?: string
+  created_at?: string
+  is_active: boolean
+}
 
 interface AuthContextType {
   user: User | null
@@ -15,76 +28,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check if user is logged in from localStorage
     const storedUser = localStorage.getItem('volunteer_user')
-    if (storedUser) {
-      setUser(JSON.parse(storedUser))
-    }
+    if (storedUser) setUser(JSON.parse(storedUser))
     setLoading(false)
   }, [])
 
-  const login = async (uniqueCode: string): Promise<{ success: boolean; error?: string }> => {
+  const login = async (uniqueCode: string) => {
     try {
-      // For demo purposes, we'll use mock data
-      // In production, this would query Supabase
-      const mockUsers: User[] = [
-        {
-          id: '1',
-          unique_code: 'ADMIN001',
-          name: 'Sarah Administrator',
-          email: 'admin@example.com',
-          role: 'admin',
-          points: 0,
-          last_login: new Date().toISOString(),
-          created_at: '2024-01-01T00:00:00Z',
-          is_active: true
-        },
-        {
-          id: '2',
-          unique_code: 'BOARD001',
-          name: 'John van der Berg',
-          email: 'john@example.com',
-          role: 'board',
-          points: 0,
-          last_login: new Date().toISOString(),
-          created_at: '2024-01-01T00:00:00Z',
-          is_active: true
-        },
-        {
-          id: '3',
-          unique_code: 'VOL001',
-          name: 'Emma de Vries',
-          email: 'emma@example.com',
-          role: 'volunteer',
-          points: 24,
-          last_login: new Date().toISOString(),
-          created_at: '2024-01-15T00:00:00Z',
-          is_active: true
-        },
-        {
-          id: '4',
-          unique_code: 'VOL002',
-          name: 'Pieter Jansen',
-          email: 'pieter@example.com',
-          role: 'volunteer',
-          points: 18,
-          last_login: new Date().toISOString(),
-          created_at: '2024-02-01T00:00:00Z',
-          is_active: true
-        }
-      ]
-
-      const foundUser = mockUsers.find(u => u.unique_code === uniqueCode)
-      
-      if (foundUser) {
-        foundUser.last_login = new Date().toISOString()
-        setUser(foundUser)
-        localStorage.setItem('volunteer_user', JSON.stringify(foundUser))
+      const userRef = ref(db, `Users/${uniqueCode}`)
+      const snapshot = await get(userRef)
+      if (snapshot.exists()) {
+        const userData = snapshot.val() as User
+        // Update last_login
+        await update(userRef, { last_login: new Date().toISOString() })
+        setUser(userData)
+        localStorage.setItem('volunteer_user', JSON.stringify(userData))
         return { success: true }
       } else {
         return { success: false, error: 'Ongeldige unieke code' }
       }
     } catch (error) {
+      console.error('Login error:', error)
       return { success: false, error: 'Inloggen mislukt' }
     }
   }
@@ -103,8 +67,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext)
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
+  if (context === undefined) throw new Error('useAuth must be used within an AuthProvider')
   return context
 }
