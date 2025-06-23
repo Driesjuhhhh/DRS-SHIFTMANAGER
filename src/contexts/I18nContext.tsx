@@ -43,6 +43,12 @@ const translations = {
       assignVolunteer: 'Vrijwilliger toewijzen',
       points: 'punten',
       close: 'Sluiten',
+      volunteer: 'Eigen shiften (vrijwilliger)',
+      admin: 'Eigen shiften (beheer/admin)',
+      other: 'Andere shiften',
+      busy: 'Bezig (nu)',
+      upcoming: 'Aankomend',
+      otherDay: 'Afgelopen shift',
     },
     statistics: {
       title: 'Statistieken',
@@ -148,6 +154,20 @@ const translations = {
     deleteShiftTitle: 'Shift verwijderen',
     deleteShiftText: 'Weet je zeker dat je de shift',
     deleteShiftConfirm: 'wilt verwijderen?',
+    shiftsOverview: 'Overzicht van al je shiften en verdiende punten',
+    manageAllUsersAndVolunteers: 'Beheer alle gebruikers, rollen en vrijwilligersinformatie',
+    calendar: {
+      monday: 'Ma',
+      tuesday: 'Di',
+      wednesday: 'Wo',
+      thursday: 'Do',
+      friday: 'Vr',
+      saturday: 'Za',
+      sunday: 'Zo'
+    },
+    openCalendar: 'Bekijk kalender',
+    calendarLabel: 'Kalender',
+    pointsToEarn: 'Punten te verdienen',
   },
   en: {
     appName: 'DRS - ShiftManager',
@@ -192,6 +212,12 @@ const translations = {
       points: 'points',
       close: 'Close',
       editShift: 'Edit Shift',
+      volunteer: 'Own shifts (volunteer)',
+      admin: 'Own shifts (admin/board)',
+      other: 'Other shifts',
+      busy: 'Ongoing',
+      upcoming: 'Upcoming',
+      otherDay: 'Past shift',
     },
     statistics: {
       title: 'Statistics',
@@ -296,6 +322,20 @@ const translations = {
     deleteShiftTitle: 'Delete shift',
     deleteShiftText: 'Are you sure you want to delete shift',
     deleteShiftConfirm: '?',
+    shiftsOverview: 'Overview of all your shifts and earned points',
+    manageAllUsersAndVolunteers: 'Manage all users, roles and volunteer information',
+    calendar: {
+      monday: 'Mon',
+      tuesday: 'Tue',
+      wednesday: 'Wed',
+      thursday: 'Thu',
+      friday: 'Fri',
+      saturday: 'Sat',
+      sunday: 'Sun'
+    },
+    openCalendar: 'Open calendar',
+    calendarLabel: 'Calendar',
+    pointsToEarn: 'Points to earn',
   }
 }
 

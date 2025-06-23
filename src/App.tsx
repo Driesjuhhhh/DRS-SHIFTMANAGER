@@ -12,6 +12,7 @@ import Statistics from './components/Statistics'
 import MyShifts from './components/MyShifts'
 import UserManagement from './components/UserManagement'
 import UserVolunteerManagement from './components/UserVolunteerManagement'
+import ShiftsCalendarPage from './components/ShiftCalendar'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -71,6 +72,14 @@ function AppRoutes() {
               <MyShifts />
             </ProtectedRoute>
           } />
+          <Route
+            path="calendar"
+            element={
+              <ProtectedRoute>
+                <ShiftsCalendarPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="users"
             element={

@@ -35,7 +35,7 @@ export default function Dashboard() {
 
   if (user?.role === 'board' || user?.role === 'admin') {
     return (
-      <div className="px-4 sm:px-0">
+      <div className="px-2 sm:px-0">
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{t('dashboard')}</h1>
@@ -135,13 +135,13 @@ export default function Dashboard() {
         </div>
 
         <div className="bg-white dark:bg-gray-800 shadow-sm rounded-lg border border-gray-200 dark:border-gray-700">
-          <div className="px-4 py-5 sm:p-6">
+          <div className="px-2 py-4 sm:px-4 sm:py-5">
             <h3 className="text-lg leading-6 font-medium text-gray-900 dark:text-white mb-4">
               {t('upcomingShifts')}
             </h3>
             <div className="space-y-3">
               {mockData.upcomingShifts.map((shift) => (
-                <div key={shift.id} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors duration-200">
+                <div key={shift.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3 sm:p-4 bg-gray-50 dark:bg-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors duration-200">
                   <div>
                     <h4 className="font-medium text-gray-900 dark:text-white">{shift.title}</h4>
                     <p className="text-sm text-gray-600 dark:text-gray-400">

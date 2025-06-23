@@ -33,13 +33,13 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center px-4 transition-colors duration-200">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center px-2 sm:px-4 transition-colors duration-200">
       <div className="absolute top-4 right-4 flex gap-2">
         <LanguageSwitcher />
         <ThemeToggle />
       </div>
       
-      <div className="max-w-md w-full space-y-8">
+      <div className="max-w-xs sm:max-w-md w-full space-y-8">
         <div className="text-center">
           <div className="flex justify-center">
             <div className="bg-blue-600 dark:bg-blue-500 p-3 rounded-full">
@@ -91,7 +91,7 @@ export default function Login() {
           </form>
         </div>
 
-        <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg border border-blue-200 dark:border-blue-800">
+        <div className="bg-blue-50 dark:bg-blue-900/20 p-3 sm:p-4 rounded-lg border border-blue-200 dark:border-blue-800">
           <h3 className="text-sm font-medium text-blue-900 dark:text-blue-300 mb-2">{t('demoCodes.title')}:</h3>
           <div className="space-y-1 text-xs text-blue-700 dark:text-blue-400">
             <p><strong>ADMIN001</strong> - {t('demoCodes.admin')}</p>

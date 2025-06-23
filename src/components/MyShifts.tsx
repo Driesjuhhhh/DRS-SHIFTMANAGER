@@ -3,6 +3,7 @@ import { Calendar, Clock, Award, CheckCircle, AlertCircle } from 'lucide-react'
 import { format } from 'date-fns'
 import { nl } from 'date-fns/locale'
 import { useI18n } from '../contexts/I18nContext'
+import { useNavigate } from 'react-router-dom' // <-- toevoegen
 
 interface Shift {
   id: string
@@ -17,6 +18,8 @@ interface Shift {
 
 export default function MyShifts() {
   const { t } = useI18n()
+  const navigate = useNavigate() // <-- toevoegen
+
   const shifts: Shift[] = [
     {
       id: '1',
@@ -112,12 +115,22 @@ export default function MyShifts() {
   }
 
   return (
-    <div className="px-4 sm:px-0">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{t('myShifts')}</h1>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-          {t('shiftsOverview')}
-        </p>
+    <div className="px-2 sm:px-0">
+      <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{t('myShifts')}</h1>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            {t('shiftsOverview')}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/calendar')}
+          className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+        >
+          <Calendar className="h-5 w-5 mr-2" />
+          {t('openCalendar') || 'Bekijk kalender'}
+        </button>
       </div>
 
       {/* Statistics */}
@@ -126,14 +139,14 @@ export default function MyShifts() {
           <div className="p-5">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <Calendar className="h-6 w-6 text-blue-600" />
+                <Calendar className="h-6 w-6 text-blue-600 dark:text-blue-400" />
               </div>
               <div className="ml-5 w-0 flex-1">
                 <dl>
-                  <dt className="text-sm font-medium text-gray-500 truncate">
+                  <dt className="text-sm font-medium text-gray-500 dark:text-gray-300 truncate">
                     {t('upcomingShifts')}
                   </dt>
-                  <dd className="text-lg font-medium text-gray-900">
+                  <dd className="text-lg font-medium text-gray-900 dark:text-white">
                     {upcomingShifts.length}
                   </dd>
                 </dl>
@@ -146,14 +159,14 @@ export default function MyShifts() {
           <div className="p-5">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <CheckCircle className="h-6 w-6 text-green-600" />
+                <CheckCircle className="h-6 w-6 text-green-600 dark:text-green-400" />
               </div>
               <div className="ml-5 w-0 flex-1">
                 <dl>
-                  <dt className="text-sm font-medium text-gray-500 truncate">
+                  <dt className="text-sm font-medium text-gray-500 dark:text-gray-300 truncate">
                     {t('completedShifts')}
                   </dt>
-                  <dd className="text-lg font-medium text-gray-900">
+                  <dd className="text-lg font-medium text-gray-900 dark:text-white">
                     {completedShifts.length}
                   </dd>
                 </dl>
@@ -166,14 +179,14 @@ export default function MyShifts() {
           <div className="p-5">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <Award className="h-6 w-6 text-yellow-600" />
+                <Award className="h-6 w-6 text-yellow-600 dark:text-yellow-400" />
               </div>
               <div className="ml-5 w-0 flex-1">
                 <dl>
-                  <dt className="text-sm font-medium text-gray-500 truncate">
+                  <dt className="text-sm font-medium text-gray-500 dark:text-gray-300 truncate">
                     {t('totalPoints')}
                   </dt>
-                  <dd className="text-lg font-medium text-gray-900">
+                  <dd className="text-lg font-medium text-gray-900 dark:text-white">
                     {totalPointsEarned}
                   </dd>
                 </dl>
