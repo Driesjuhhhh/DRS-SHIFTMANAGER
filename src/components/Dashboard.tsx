@@ -43,13 +43,6 @@ export default function Dashboard() {
               {t('welcomeBack')}, {user.name}
             </p>
           </div>
-          <Link
-            to="/shifts"
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 transition-colors duration-200"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            {t('createShift')}
-          </Link>
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 mb-8">
